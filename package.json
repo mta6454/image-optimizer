@@ -1,0 +1,45 @@
+{
+  "name": "webp-optimizer",
+  "productName": "WebP Optimizer",
+  "version": "1.0.0",
+  "description": "Tối ưu ảnh sang WebP, tối đa 1920px chiều rộng",
+  "private": true,
+  "type": "commonjs",
+  "main": "main.js",
+  "author": "WebP Optimizer",
+  "scripts": {
+    "start": "node server.js",
+    "app": "electron .",
+    "dist:mac": "electron-builder --mac --arm64",
+    "dist:mac-x64": "electron-builder --mac --x64",
+    "dist:win": "electron-builder --win --x64"
+  },
+  "dependencies": {
+    "archiver": "^7.0.1",
+    "express": "^4.21.2",
+    "multer": "^1.4.5-lts.1",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "electron": "^45.3.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.local.webp-optimizer",
+    "productName": "WebP Optimizer",
+    "files": ["main.js", "server.js", "public/**/*", "package.json"],
+    "asarUnpack": ["node_modules/sharp/**/*", "node_modules/@img/**/*"],
+    "directories": { "output": "dist" },
+    "mac": {
+      "target": ["dmg"],
+      "category": "public.app-category.graphics-design"
+    },
+    "win": {
+      "target": ["nsis", "portable"]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  }
+}

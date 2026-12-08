@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebP Optimizer</title>
+<style>
+  :root {
+    --bg:#f6f7f9; --card:#fff; --text:#1a1d23; --muted:#6b7280; --line:#e5e7eb;
+    --accent:#2563eb; --good:#059669;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0aa; --line:#2a2e37; --accent:#4f8cff; --good:#34d399; }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:40px 16px; text-align:center; cursor:pointer; color:var(--muted); transition:.15s; background:var(--card); }
+  #drop.over { border-color:var(--accent); color:var(--accent); }
+  #drop strong { color:var(--text); }
+  .opts { display:flex; flex-wrap:wrap; gap:20px; align-items:center; margin:16px 0; }
+  .opts label { display:flex; align-items:center; gap:8px; }
+  select { padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); font:inherit; }
+  input[type=number] { width:80px; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); }
+  input[type=range] { width:160px; }
+  button { font:inherit; padding:8px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button:disabled { opacity:.5; cursor:default; }
+  .bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin:20px 0 8px; }
+  .summary { color:var(--muted); }
+  .summary b { color:var(--good); }
+  .item { display:flex; gap:12px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
+  .item:first-child { border-top:0; }
+  .thumb { width:56px; height:56px; border-radius:8px; object-fit:cover; background:var(--line); flex:none; }
+  .info { flex:1; min-width:0; }
+  .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:500; }
+  .meta { color:var(--muted); font-size:13px; }
+  .saved { color:var(--good); font-weight:600; white-space:nowrap; }
+  .err { color:#dc2626; }
+  a.dl { color:var(--accent); text-decoration:none; white-space:nowrap; }
+  .hint { font-size:12px; color:var(--muted); }
+  .right { display:flex; align-items:center; gap:12px; flex:none; }
+  button.rm { padding:2px 8px; border-radius:6px; color:var(--muted); }
+  button.rm:hover { color:#dc2626; border-color:#dc2626; }
+  .thumb.ready { cursor:zoom-in; }
+  #lb { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; flex-direction:column; z-index:10; }
+  #lb.open { display:flex; }
+  #lbTop { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 16px; color:#e8eaed; flex-wrap:wrap; }
+  #lbInfo { font-size:13px; color:#c3c7cf; }
+  #lbStage { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:0 56px 16px; position:relative; }
+  #lbImg { max-width:100%; max-height:100%; object-fit:contain; background:
+    conic-gradient(#2a2e37 25%,#1f2229 0 50%,#2a2e37 0 75%,#1f2229 0) 0 0/20px 20px; }
+  #lbImg.full { max-width:none; max-height:none; cursor:zoom-out; }
+  #lbStage.scroll { overflow:auto; align-items:flex-start; justify-content:flex-start; }
+  .nav { position:absolute; top:50%; transform:translateY(-50%); background:rgba(255,255,255,.12); border:0; color:#fff; width:40px; height:56px; font-size:22px; }
+  #lbPrev { left:8px; } #lbNext { right:8px; }
+  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+</style>
+</head>
+<body>
+<main>
+  <h1>WebP Optimizer</h1>
+  <p class="sub">Chuyển ảnh sang WebP, giới hạn chiều rộng tối đa 1920px, chiều cao tự scale theo tỉ lệ. Xử lý hoàn toàn trên máy bạn.</p>
+
+  <div id="drop">
+    <div><strong>Kéo thả ảnh vào đây</strong> hoặc bấm để chọn</div>
+    <div class="hint">JPG, PNG, GIF, TIFF, AVIF, WebP… (tối đa 50MB / ảnh)</div>
+    <input id="file" type="file" accept="image/*" multiple hidden>
+  </div>
+
+  <div class="opts card">
+    <label>Chất lượng <input id="quality" type="range" min="1" max="100" value="80"> <b id="qv">80</b></label>
+    <label>Độ phân giải
+      <select id="res">
+        <option value="1920" selected>Rộng tối đa 1920px (khuyên dùng)</option>
+        <option value="1280">Rộng tối đa 1280px</option>
+        <option value="1600">Rộng tối đa 1600px</option>
+        <option value="2560">Rộng tối đa 2560px</option>
+        <option value="3840">Rộng tối đa 3840px (4K)</option>
+        <option value="original">Giữ nguyên độ phân giải</option>
+        <option value="custom">Tùy chỉnh…</option>
+      </select>
+    </label>
+    <label id="customWrap" hidden>Rộng <input id="maxw" type="number" min="1" max="16383" value="1920"> px</label>
+    <label><input id="lossless" type="checkbox"> Lossless</label>
+    <span class="hint">Ảnh nhỏ hơn giới hạn sẽ không bị phóng to.</span>
+  </div>
+
+  <div class="bar">
+    <div class="summary" id="summary"></div>
+    <div>
+      <button id="clear" disabled>Xoá hết</button>
+      <button id="zip" disabled>Tải tất cả (.zip)</button>
+      <button id="run" class="primary" disabled>Tối ưu</button>
+    </div>
+  </div>
+
+  <div class="card" id="list" hidden></div>
+</main>
+
+<div id="lb">
+  <div id="lbTop">
+    <div id="lbInfo"></div>
+    <div>
+      <span class="seg">
+        <button id="lbWebp" class="on">WebP</button>
+        <button id="lbOrig">Ảnh gốc</button>
+      </span>
+      <button id="lbClose">Đóng ✕</button>
+    </div>
+  </div>
+  <div id="lbStage">
+    <button class="nav" id="lbPrev">‹</button>
+    <img id="lbImg" alt="">
+    <button class="nav" id="lbNext">›</button>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const drop = $('#drop'), fileInput = $('#file'), list = $('#list');
+const done = [];
+
+const fmt = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(2) + ' MB';
+
+$('#quality').oninput = (e) => $('#qv').textContent = e.target.value;
+$('#res').onchange = (e) => { $('#customWrap').hidden = e.target.value !== 'custom'; };
+$('#maxw').onchange = (e) => { e.target.value = Math.min(16383, Math.max(1, +e.target.value || 1920)); };
+
+// Trả về { mode, width } theo lựa chọn hiện tại
+function resolution() {
+  const v = $('#res').value;
+  if (v === 'original') return { mode: 'original', width: '' };
+  if (v === 'custom') return { mode: 'width', width: $('#maxw').value };
+  return { mode: 'width', width: v };
+}
+
+drop.onclick = () => fileInput.click();
+fileInput.onchange = () => { handle([...fileInput.files]); fileInput.value = ''; };
+['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => handle([...e.dataTransfer.files]));
+
+const items = [];      // hàng đợi: { file, row, thumb, state: pending|processing|done|error, d }
+let running = false;
+
+$('#clear').onclick = () => {
+  if (running) return;
+  items.length = 0; done.length = 0; closeLb();
+  list.innerHTML = ''; list.hidden = true; refresh();
+};
+$('#zip').onclick = () => { location.href = '/api/zip?ids=' + done.map(d => d.id).join(','); };
+$('#run').onclick = run;
+
+function refresh() {
+  const pending = items.filter(i => i.state === 'pending' || i.state === 'error').length;
+  const a = done.reduce((s, d) => s + d.originalSize, 0);
+  const b = done.reduce((s, d) => s + d.newSize, 0);
+  let text = done.length
+    ? `${done.length} ảnh đã xong · ${fmt(a)} → ${fmt(b)} · giảm <b>${((1 - b/a) * 100).toFixed(1)}%</b>`
+    : '';
+  if (pending) text += (text ? ' · ' : '') + `${pending} ảnh chờ xử lý`;
+  $('#summary').innerHTML = text;
+
+  const run = $('#run');
+  run.textContent = running ? 'Đang xử lý…'
+    : pending ? `Tối ưu ${pending} ảnh`
+    : done.length ? 'Tối ưu lại tất cả' : 'Tối ưu';
+  run.disabled = running || !items.length;
+  $('#zip').disabled = !done.length;
+  $('#clear').disabled = running || !items.length;
+}
+
+// ---- Preview (lightbox) ----
+const lb = $('#lb'), lbImg = $('#lbImg'), lbStage = $('#lbStage');
+let cur = -1, showOrig = false;
+
+function renderLb() {
+  const d = done[cur];
+  if (!d) return closeLb();
+  lbImg.src = showOrig ? d.origUrl : d.url;
+  lbImg.classList.remove('full'); lbStage.classList.remove('scroll');
+  $('#lbWebp').classList.toggle('on', !showOrig);
+  $('#lbOrig').classList.toggle('on', showOrig);
+  $('#lbInfo').textContent = showOrig
+    ? `${d.name} · ảnh gốc ${d.originalWidth}×${d.originalHeight} · ${fmt(d.originalSize)}`
+    : `${d.name} · WebP ${d.width}×${d.height} · ${fmt(d.newSize)} · (${cur + 1}/${done.length})`;
+}
+function openLb(i) { cur = i; showOrig = false; lb.classList.add('open'); renderLb(); }
+function closeLb() { lb.classList.remove('open'); lbImg.removeAttribute('src'); }
+function stepLb(n) { if (done.length) { cur = (cur + n + done.length) % done.length; renderLb(); } }
+
+$('#lbClose').onclick = closeLb;
+$('#lbPrev').onclick = () => stepLb(-1);
+$('#lbNext').onclick = () => stepLb(1);
+$('#lbWebp').onclick = () => { showOrig = false; renderLb(); };
+$('#lbOrig').onclick = () => { showOrig = true; renderLb(); };
+lbStage.onclick = (e) => { if (e.target === lbStage) closeLb(); };
+// bấm vào ảnh: phóng 100% / thu vừa khung
+lbImg.onclick = () => {
+  const full = lbImg.classList.toggle('full');
+  lbStage.classList.toggle('scroll', full);
+};
+document.addEventListener('keydown', (e) => {
+  if (!lb.classList.contains('open')) return;
+  if (e.key === 'Escape') closeLb();
+  else if (e.key === 'ArrowLeft') stepLb(-1);
+  else if (e.key === 'ArrowRight') stepLb(1);
+  else if (e.key === ' ') { e.preventDefault(); showOrig = !showOrig; renderLb(); }
+});
+
+// Thêm ảnh vào hàng đợi (chưa xử lý — bấm nút "Tối ưu" mới chạy)
+function handle(files) {
+  files = files.filter(f => f.type.startsWith('image/'));
+  if (!files.length) return;
+  list.hidden = false;
+  files.forEach(addItem);
+  refresh();
+}
+
+function addItem(file) {
+  const it = { file, state: 'pending', d: null };
+  const row = document.createElement('div');
+  row.className = 'item';
+  row.innerHTML = `<div class="info"><div class="name"></div><div class="meta"></div></div>
+                   <div class="right"></div>`;
+  const thumb = document.createElement('img');
+  thumb.className = 'thumb';
+  thumb.src = URL.createObjectURL(file);
+  row.prepend(thumb);
+  row.querySelector('.name').textContent = file.name;
+  it.row = row; it.thumb = thumb;
+  setPending(it);
+  items.push(it);
+  list.append(row);
+}
+
+function rmButton(it) {
+  const b = document.createElement('button');
+  b.className = 'rm'; b.title = 'Bỏ ảnh này'; b.textContent = '✕';
+  b.onclick = () => {
+    if (it.state === 'processing') return;
+    it.removed = true;
+    items.splice(items.indexOf(it), 1);
+    if (it.d) { done.splice(done.indexOf(it.d), 1); it.d = null; }
+    it.row.remove();
+    if (!items.length) list.hidden = true;
+    refresh();
+  };
+  return b;
+}
+
+function setRight(it, ...nodes) {
+  const r = it.row.querySelector('.right');
+  r.replaceChildren(...nodes);
+}
+
+function setPending(it) {
+  it.state = 'pending';
+  const m = it.row.querySelector('.meta');
+  m.className = 'meta';
+  m.textContent = `Chờ xử lý · ${fmt(it.file.size)}`;
+  it.row.querySelector('.name').textContent = it.file.name;
+  it.thumb.classList.remove('ready'); it.thumb.onclick = null; it.thumb.title = '';
+  setRight(it, rmButton(it));
+}
+
+async function run() {
+  if (running) return;
+  // Không còn ảnh chờ => xử lý lại tất cả với cài đặt hiện tại
+  if (!items.some(i => i.state === 'pending' || i.state === 'error')) {
+    for (const it of items) {
+      if (it.d) { done.splice(done.indexOf(it.d), 1); it.d = null; }
+      setPending(it);
+    }
+  }
+  running = true; refresh();
+  // Chốt cài đặt tại thời điểm bấm nút; xử lý tuần tự để không quá tải CPU
+  const settings = { quality: $('#quality').value, res: resolution(), lossless: $('#lossless').checked };
+  for (const it of items.filter(i => i.state === 'pending' || i.state === 'error')) {
+    if (it.removed) continue;
+    await processOne(it, settings);
+  }
+  running = false; refresh();
+}
+
+async function processOne(it, s) {
+  it.state = 'processing';
+  const meta = it.row.querySelector('.meta');
+  meta.className = 'meta';
+  meta.textContent = 'Đang xử lý…';
+  setRight(it);
+
+  const fd = new FormData();
+  fd.append('quality', s.quality);
+  fd.append('resizeMode', s.res.mode);
+  fd.append('maxWidth', s.res.width);
+  fd.append('lossless', s.lossless);
+  fd.append('image', it.file);
+
+  try {
+    const res = await fetch('/api/optimize', { method: 'POST', body: fd });
+    const d = await res.json();
+    if (!res.ok) throw new Error(d.error || 'Lỗi');
+    if (it.removed) return;
+    d.origUrl = it.thumb.src;
+    it.d = d; it.state = 'done';
+    done.push(d);
+    it.thumb.classList.add('ready');
+    it.thumb.title = 'Bấm để xem trước';
+    it.thumb.onclick = () => openLb(done.indexOf(d));
+    const pct = Math.round((1 - d.newSize / d.originalSize) * 100);
+    it.row.querySelector('.name').textContent = d.name;
+    meta.textContent =
+      `${d.originalWidth}×${d.originalHeight} → ${d.width}×${d.height} · ${fmt(d.originalSize)} → ${fmt(d.newSize)}`;
+    const saved = document.createElement('span');
+    saved.className = 'saved';
+    saved.textContent = pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`;
+    const a = document.createElement('a');
+    a.className = 'dl'; a.href = d.url; a.download = d.name; a.textContent = 'Tải xuống';
+    setRight(it, saved, a, rmButton(it));
+  } catch (e) {
+    it.state = 'error';
+    meta.className = 'meta err';
+    meta.textContent = e.message;
+    setRight(it, rmButton(it));
+  }
+  refresh();
+}
+</script>
+</body>
+</html>
