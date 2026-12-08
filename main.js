@@ -1,5 +1,6 @@
 const { app, BrowserWindow, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const { start } = require('./server');
 
 let win;
@@ -21,10 +22,16 @@ if (!app.requestSingleInstanceLock()) {
     const started = await start(0);
     server = started.server;
 
+    // Icon cho chế độ dev (`npm run app`); bản đóng gói đã nhúng icon sẵn
+    const iconPath = path.join(__dirname, 'build', 'icon.png');
+    const hasIcon = fs.existsSync(iconPath);
+    if (hasIcon && process.platform === 'darwin' && app.dock) app.dock.setIcon(iconPath);
+
     win = new BrowserWindow({
       width: 1000,
       height: 800,
       title: 'WebP Optimizer',
+      ...(hasIcon ? { icon: iconPath } : {}),
       autoHideMenuBar: true,
       webPreferences: { contextIsolation: true, sandbox: true },
     });

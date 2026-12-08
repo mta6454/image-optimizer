@@ -1,7 +1,7 @@
 {
   "name": "webp-optimizer",
   "productName": "WebP Optimizer",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "Tối ưu ảnh sang WebP, tối đa 1920px chiều rộng",
   "private": true,
   "type": "commonjs",
@@ -27,15 +27,30 @@
   "build": {
     "appId": "com.local.webp-optimizer",
     "productName": "WebP Optimizer",
-    "files": ["main.js", "server.js", "public/**/*", "package.json"],
-    "asarUnpack": ["node_modules/sharp/**/*", "node_modules/@img/**/*"],
-    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "server.js",
+      "public/**/*",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/sharp/**/*",
+      "node_modules/@img/**/*"
+    ],
+    "directories": {
+      "output": "dist"
+    },
     "mac": {
-      "target": ["dmg"],
+      "target": [
+        "dmg"
+      ],
       "category": "public.app-category.graphics-design"
     },
     "win": {
-      "target": ["nsis", "portable"]
+      "target": [
+        "nsis",
+        "portable"
+      ]
     },
     "nsis": {
       "oneClick": false,

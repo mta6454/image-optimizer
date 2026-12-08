@@ -27,7 +27,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 app.post('/api/optimize', upload.single('image'), async (req, res) => {
   try {
-    if (!req.file) return res.status(400).json({ error: 'Thiếu file ảnh' });
+    if (!req.file) return res.status(400).json({ code: 'no_file', error: 'Missing image file' });
 
     const quality = Math.min(100, Math.max(1, parseInt(req.body.quality, 10) || 80));
     // resizeMode: 'width' (giới hạn chiều rộng, mặc định 1920) | 'original' (giữ nguyên)
@@ -72,7 +72,7 @@ app.post('/api/optimize', upload.single('image'), async (req, res) => {
     });
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: 'Không xử lý được ảnh: ' + err.message });
+    res.status(500).json({ code: 'process_failed', error: err.message });
   }
 });
 

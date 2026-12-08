@@ -4,20 +4,46 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WebP Optimizer</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<script>
+  // Áp theme/ngôn ngữ trước khi render để tránh nháy màu
+  (function () {
+    var theme, lang;
+    try { theme = localStorage.getItem('theme'); lang = localStorage.getItem('lang'); } catch (e) {}
+    if (theme !== 'light' && theme !== 'dark')
+      theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    if (lang !== 'vi' && lang !== 'en')
+      lang = (navigator.language || 'vi').toLowerCase().indexOf('vi') === 0 ? 'vi' : 'en';
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.lang = lang;
+  })();
+</script>
 <style>
   :root {
+    color-scheme: light;
     --bg:#f6f7f9; --card:#fff; --text:#1a1d23; --muted:#6b7280; --line:#e5e7eb;
-    --accent:#2563eb; --good:#059669;
+    --accent:#2563eb; --good:#059669; --danger:#dc2626;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0aa; --line:#2a2e37; --accent:#4f8cff; --good:#34d399; }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg:#0f1115; --card:#181b21; --text:#e8eaed; --muted:#9aa0aa; --line:#2a2e37;
+    --accent:#4f8cff; --good:#34d399; --danger:#f87171;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
-  main { max-width: 900px; margin: 0 auto; padding: 32px 16px 64px; }
-  h1 { font-size: 22px; margin: 0 0 4px; }
-  .sub { color: var(--muted); margin: 0 0 24px; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; transition:background .15s,color .15s; }
+  main { max-width: 900px; margin: 0 auto; padding: 24px 16px 64px; }
+  header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; margin-bottom:20px; }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .brand img { width:44px; height:44px; border-radius:10px; }
+  h1 { font-size: 22px; margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 0; max-width: 620px; font-size:14px; }
+  .tools { display:flex; gap:8px; align-items:center; }
+  .seg { display:inline-flex; }
+  .seg button { border-radius:0; padding:6px 10px; }
+  .seg button:first-child { border-radius:8px 0 0 8px; }
+  .seg button:last-child { border-radius:0 8px 8px 0; margin-left:-1px; }
+  #theme { width:36px; height:34px; padding:0; font-size:17px; line-height:1; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
   #drop { border:2px dashed var(--line); border-radius:12px; padding:40px 16px; text-align:center; cursor:pointer; color:var(--muted); transition:.15s; background:var(--card); }
   #drop.over { border-color:var(--accent); color:var(--accent); }
@@ -40,12 +66,12 @@
   .name { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:500; }
   .meta { color:var(--muted); font-size:13px; }
   .saved { color:var(--good); font-weight:600; white-space:nowrap; }
-  .err { color:#dc2626; }
+  .err { color:var(--danger); }
   a.dl { color:var(--accent); text-decoration:none; white-space:nowrap; }
   .hint { font-size:12px; color:var(--muted); }
   .right { display:flex; align-items:center; gap:12px; flex:none; }
   button.rm { padding:2px 8px; border-radius:6px; color:var(--muted); }
-  button.rm:hover { color:#dc2626; border-color:#dc2626; }
+  button.rm:hover { color:var(--danger); border-color:var(--danger); }
   .thumb.ready { cursor:zoom-in; }
   #lb { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; flex-direction:column; z-index:10; }
   #lb.open { display:flex; }
@@ -58,44 +84,58 @@
   #lbStage.scroll { overflow:auto; align-items:flex-start; justify-content:flex-start; }
   .nav { position:absolute; top:50%; transform:translateY(-50%); background:rgba(255,255,255,.12); border:0; color:#fff; width:40px; height:56px; font-size:22px; }
   #lbPrev { left:8px; } #lbNext { right:8px; }
-  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .seg button.on { background:var(--accent); border-color:var(--accent); color:#fff; position:relative; }
 </style>
 </head>
 <body>
 <main>
-  <h1>WebP Optimizer</h1>
-  <p class="sub">Chuyển ảnh sang WebP, giới hạn chiều rộng tối đa 1920px, chiều cao tự scale theo tỉ lệ. Xử lý hoàn toàn trên máy bạn.</p>
+  <header>
+    <div class="brand">
+      <img src="/favicon.png" alt="">
+      <div>
+        <h1>WebP Optimizer</h1>
+        <p class="sub" data-i18n="sub"></p>
+      </div>
+    </div>
+    <div class="tools">
+      <span class="seg" role="group" aria-label="Language">
+        <button id="langVi" data-lang="vi">VI</button>
+        <button id="langEn" data-lang="en">EN</button>
+      </span>
+      <button id="theme" type="button"></button>
+    </div>
+  </header>
 
   <div id="drop">
-    <div><strong>Kéo thả ảnh vào đây</strong> hoặc bấm để chọn</div>
-    <div class="hint">JPG, PNG, GIF, TIFF, AVIF, WebP… (tối đa 50MB / ảnh)</div>
+    <div><strong data-i18n="drop_strong"></strong> <span data-i18n="drop_rest"></span></div>
+    <div class="hint" data-i18n="drop_hint"></div>
     <input id="file" type="file" accept="image/*" multiple hidden>
   </div>
 
   <div class="opts card">
-    <label>Chất lượng <input id="quality" type="range" min="1" max="100" value="80"> <b id="qv">80</b></label>
-    <label>Độ phân giải
+    <label><span data-i18n="quality"></span> <input id="quality" type="range" min="1" max="100" value="80"> <b id="qv">80</b></label>
+    <label><span data-i18n="resolution"></span>
       <select id="res">
-        <option value="1920" selected>Rộng tối đa 1920px (khuyên dùng)</option>
-        <option value="1280">Rộng tối đa 1280px</option>
-        <option value="1600">Rộng tối đa 1600px</option>
-        <option value="2560">Rộng tối đa 2560px</option>
-        <option value="3840">Rộng tối đa 3840px (4K)</option>
-        <option value="original">Giữ nguyên độ phân giải</option>
-        <option value="custom">Tùy chỉnh…</option>
+        <option value="1920" selected data-i18n="res_1920"></option>
+        <option value="1280" data-i18n="res_1280"></option>
+        <option value="1600" data-i18n="res_1600"></option>
+        <option value="2560" data-i18n="res_2560"></option>
+        <option value="3840" data-i18n="res_3840"></option>
+        <option value="original" data-i18n="res_original"></option>
+        <option value="custom" data-i18n="res_custom"></option>
       </select>
     </label>
-    <label id="customWrap" hidden>Rộng <input id="maxw" type="number" min="1" max="16383" value="1920"> px</label>
+    <label id="customWrap" hidden><span data-i18n="width"></span> <input id="maxw" type="number" min="1" max="16383" value="1920"> px</label>
     <label><input id="lossless" type="checkbox"> Lossless</label>
-    <span class="hint">Ảnh nhỏ hơn giới hạn sẽ không bị phóng to.</span>
+    <span class="hint" data-i18n="no_upscale"></span>
   </div>
 
   <div class="bar">
     <div class="summary" id="summary"></div>
     <div>
-      <button id="clear" disabled>Xoá hết</button>
-      <button id="zip" disabled>Tải tất cả (.zip)</button>
-      <button id="run" class="primary" disabled>Tối ưu</button>
+      <button id="clear" disabled data-i18n="clear"></button>
+      <button id="zip" disabled data-i18n="zip"></button>
+      <button id="run" class="primary" disabled></button>
     </div>
   </div>
 
@@ -108,9 +148,9 @@
     <div>
       <span class="seg">
         <button id="lbWebp" class="on">WebP</button>
-        <button id="lbOrig">Ảnh gốc</button>
+        <button id="lbOrig" data-i18n="lb_orig"></button>
       </span>
-      <button id="lbClose">Đóng ✕</button>
+      <button id="lbClose" data-i18n="lb_close"></button>
     </div>
   </div>
   <div id="lbStage">
@@ -123,8 +163,96 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const drop = $('#drop'), fileInput = $('#file'), list = $('#list');
-const done = [];
+const done = [];                 // kết quả đã xử lý xong
+const items = [];                // hàng đợi: { file, row, thumb, state: pending|processing|done|error, d, err }
+let running = false;
 
+// ================= Ngôn ngữ (i18n) =================
+const I18N = {
+  vi: {
+    sub: 'Chuyển ảnh sang WebP để giảm dung lượng, chiều cao tự scale theo tỉ lệ. Xử lý hoàn toàn trên máy bạn.',
+    drop_strong: 'Kéo thả ảnh vào đây', drop_rest: 'hoặc bấm để chọn',
+    drop_hint: 'JPG, PNG, GIF, TIFF, AVIF, WebP… (tối đa 50MB / ảnh)',
+    quality: 'Chất lượng', resolution: 'Độ phân giải', width: 'Rộng',
+    res_1920: 'Rộng tối đa 1920px (khuyên dùng)', res_1280: 'Rộng tối đa 1280px',
+    res_1600: 'Rộng tối đa 1600px', res_2560: 'Rộng tối đa 2560px', res_3840: 'Rộng tối đa 3840px (4K)',
+    res_original: 'Giữ nguyên độ phân giải', res_custom: 'Tùy chỉnh…',
+    no_upscale: 'Ảnh nhỏ hơn giới hạn sẽ không bị phóng to.',
+    clear: 'Xoá hết', zip: 'Tải tất cả (.zip)',
+    run: 'Tối ưu', run_n: (n) => `Tối ưu ${n} ảnh`, run_again: 'Tối ưu lại tất cả', running: 'Đang xử lý…',
+    pending_meta: 'Chờ xử lý · {size}',
+    summary_done: '{n} ảnh đã xong · {a} → {b} · giảm {p}',
+    summary_pending: '{n} ảnh chờ xử lý',
+    download: 'Tải xuống', remove: 'Bỏ ảnh này', preview: 'Bấm để xem trước',
+    lb_orig: 'Ảnh gốc', lb_close: 'Đóng ✕',
+    lb_info_orig: '{name} · ảnh gốc {w}×{h} · {size}',
+    lb_info_webp: '{name} · WebP {w}×{h} · {size} · ({i}/{n})',
+    err_no_file: 'Thiếu file ảnh', err_process_failed: 'Không xử lý được ảnh', err_generic: 'Lỗi',
+    theme_to_dark: 'Chuyển sang giao diện tối', theme_to_light: 'Chuyển sang giao diện sáng',
+  },
+  en: {
+    sub: 'Convert images to WebP to cut file size; height scales automatically to keep the aspect ratio. Everything runs locally on your machine.',
+    drop_strong: 'Drag & drop images here', drop_rest: 'or click to choose',
+    drop_hint: 'JPG, PNG, GIF, TIFF, AVIF, WebP… (max 50MB per image)',
+    quality: 'Quality', resolution: 'Resolution', width: 'Width',
+    res_1920: 'Max width 1920px (recommended)', res_1280: 'Max width 1280px',
+    res_1600: 'Max width 1600px', res_2560: 'Max width 2560px', res_3840: 'Max width 3840px (4K)',
+    res_original: 'Keep original resolution', res_custom: 'Custom…',
+    no_upscale: 'Images smaller than the limit are never upscaled.',
+    clear: 'Clear all', zip: 'Download all (.zip)',
+    run: 'Optimize', run_n: (n) => `Optimize ${n} ${n === 1 ? 'image' : 'images'}`, run_again: 'Re-optimize all', running: 'Processing…',
+    pending_meta: 'Pending · {size}',
+    summary_done: '{n} done · {a} → {b} · saved {p}',
+    summary_pending: '{n} pending',
+    download: 'Download', remove: 'Remove this image', preview: 'Click to preview',
+    lb_orig: 'Original', lb_close: 'Close ✕',
+    lb_info_orig: '{name} · original {w}×{h} · {size}',
+    lb_info_webp: '{name} · WebP {w}×{h} · {size} · ({i}/{n})',
+    err_no_file: 'Missing image file', err_process_failed: 'Could not process the image', err_generic: 'Error',
+    theme_to_dark: 'Switch to dark theme', theme_to_light: 'Switch to light theme',
+  },
+};
+let lang = document.documentElement.lang;
+
+function t(key, vars) {
+  let s = (I18N[lang] && I18N[lang][key]) ?? I18N.vi[key] ?? key;
+  if (typeof s === 'function') return s(vars);
+  if (vars) s = s.replace(/\{(\w+)\}/g, (_, k) => (k in vars ? vars[k] : ''));
+  return s;
+}
+const store = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+function applyStaticI18n() {
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
+  updateThemeButton();
+}
+function setLang(l) {
+  lang = l;
+  document.documentElement.lang = l;
+  store('lang', l);
+  applyStaticI18n();
+  items.forEach(renderItem);
+  refresh();
+  if (lb.classList.contains('open')) renderLb();
+}
+document.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
+
+// ================= Theme sáng / tối =================
+function updateThemeButton() {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const btn = $('#theme');
+  btn.textContent = dark ? '☀' : '☾';           // hiện biểu tượng của giao diện sẽ chuyển sang
+  btn.title = btn.ariaLabel = dark ? t('theme_to_light') : t('theme_to_dark');
+}
+$('#theme').onclick = () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  store('theme', next);
+  updateThemeButton();
+};
+
+// ================= Tiện ích & cài đặt =================
 const fmt = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(2) + ' MB';
 
 $('#quality').oninput = (e) => $('#qv').textContent = e.target.value;
@@ -141,12 +269,9 @@ function resolution() {
 
 drop.onclick = () => fileInput.click();
 fileInput.onchange = () => { handle([...fileInput.files]); fileInput.value = ''; };
-['dragenter','dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave','drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => handle([...e.dataTransfer.files]));
-
-const items = [];      // hàng đợi: { file, row, thumb, state: pending|processing|done|error, d }
-let running = false;
 
 $('#clear').onclick = () => {
   if (running) return;
@@ -161,21 +286,21 @@ function refresh() {
   const a = done.reduce((s, d) => s + d.originalSize, 0);
   const b = done.reduce((s, d) => s + d.newSize, 0);
   let text = done.length
-    ? `${done.length} ảnh đã xong · ${fmt(a)} → ${fmt(b)} · giảm <b>${((1 - b/a) * 100).toFixed(1)}%</b>`
+    ? t('summary_done', { n: done.length, a: fmt(a), b: fmt(b), p: `<b>${((1 - b/a) * 100).toFixed(1)}%</b>` })
     : '';
-  if (pending) text += (text ? ' · ' : '') + `${pending} ảnh chờ xử lý`;
+  if (pending) text += (text ? ' · ' : '') + t('summary_pending', { n: pending });
   $('#summary').innerHTML = text;
 
-  const run = $('#run');
-  run.textContent = running ? 'Đang xử lý…'
-    : pending ? `Tối ưu ${pending} ảnh`
-    : done.length ? 'Tối ưu lại tất cả' : 'Tối ưu';
-  run.disabled = running || !items.length;
+  const runBtn = $('#run');
+  runBtn.textContent = running ? t('running')
+    : pending ? t('run_n', pending)
+    : done.length ? t('run_again') : t('run');
+  runBtn.disabled = running || !items.length;
   $('#zip').disabled = !done.length;
   $('#clear').disabled = running || !items.length;
 }
 
-// ---- Preview (lightbox) ----
+// ================= Preview (lightbox) =================
 const lb = $('#lb'), lbImg = $('#lbImg'), lbStage = $('#lbStage');
 let cur = -1, showOrig = false;
 
@@ -187,8 +312,8 @@ function renderLb() {
   $('#lbWebp').classList.toggle('on', !showOrig);
   $('#lbOrig').classList.toggle('on', showOrig);
   $('#lbInfo').textContent = showOrig
-    ? `${d.name} · ảnh gốc ${d.originalWidth}×${d.originalHeight} · ${fmt(d.originalSize)}`
-    : `${d.name} · WebP ${d.width}×${d.height} · ${fmt(d.newSize)} · (${cur + 1}/${done.length})`;
+    ? t('lb_info_orig', { name: d.name, w: d.originalWidth, h: d.originalHeight, size: fmt(d.originalSize) })
+    : t('lb_info_webp', { name: d.name, w: d.width, h: d.height, size: fmt(d.newSize), i: cur + 1, n: done.length });
 }
 function openLb(i) { cur = i; showOrig = false; lb.classList.add('open'); renderLb(); }
 function closeLb() { lb.classList.remove('open'); lbImg.removeAttribute('src'); }
@@ -213,6 +338,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === ' ') { e.preventDefault(); showOrig = !showOrig; renderLb(); }
 });
 
+// ================= Hàng đợi & xử lý =================
 // Thêm ảnh vào hàng đợi (chưa xử lý — bấm nút "Tối ưu" mới chạy)
 function handle(files) {
   files = files.filter(f => f.type.startsWith('image/'));
@@ -223,7 +349,7 @@ function handle(files) {
 }
 
 function addItem(file) {
-  const it = { file, state: 'pending', d: null };
+  const it = { file, state: 'pending', d: null, err: null };
   const row = document.createElement('div');
   row.className = 'item';
   row.innerHTML = `<div class="info"><div class="name"></div><div class="meta"></div></div>
@@ -232,16 +358,15 @@ function addItem(file) {
   thumb.className = 'thumb';
   thumb.src = URL.createObjectURL(file);
   row.prepend(thumb);
-  row.querySelector('.name').textContent = file.name;
   it.row = row; it.thumb = thumb;
-  setPending(it);
   items.push(it);
   list.append(row);
+  renderItem(it);
 }
 
 function rmButton(it) {
   const b = document.createElement('button');
-  b.className = 'rm'; b.title = 'Bỏ ảnh này'; b.textContent = '✕';
+  b.className = 'rm'; b.title = t('remove'); b.textContent = '✕';
   b.onclick = () => {
     if (it.state === 'processing') return;
     it.removed = true;
@@ -254,19 +379,44 @@ function rmButton(it) {
   return b;
 }
 
-function setRight(it, ...nodes) {
-  const r = it.row.querySelector('.right');
-  r.replaceChildren(...nodes);
-}
-
-function setPending(it) {
-  it.state = 'pending';
-  const m = it.row.querySelector('.meta');
-  m.className = 'meta';
-  m.textContent = `Chờ xử lý · ${fmt(it.file.size)}`;
-  it.row.querySelector('.name').textContent = it.file.name;
+// Vẽ lại 1 dòng theo trạng thái hiện tại (dùng lại khi đổi ngôn ngữ)
+function renderItem(it) {
+  const nameEl = it.row.querySelector('.name');
+  const meta = it.row.querySelector('.meta');
+  const right = it.row.querySelector('.right');
+  meta.className = 'meta';
   it.thumb.classList.remove('ready'); it.thumb.onclick = null; it.thumb.title = '';
-  setRight(it, rmButton(it));
+
+  if (it.state === 'pending') {
+    nameEl.textContent = it.file.name;
+    meta.textContent = t('pending_meta', { size: fmt(it.file.size) });
+    right.replaceChildren(rmButton(it));
+  } else if (it.state === 'processing') {
+    nameEl.textContent = it.file.name;
+    meta.textContent = t('running');
+    right.replaceChildren();
+  } else if (it.state === 'done') {
+    const d = it.d;
+    nameEl.textContent = d.name;
+    meta.textContent =
+      `${d.originalWidth}×${d.originalHeight} → ${d.width}×${d.height} · ${fmt(d.originalSize)} → ${fmt(d.newSize)}`;
+    it.thumb.classList.add('ready');
+    it.thumb.title = t('preview');
+    it.thumb.onclick = () => openLb(done.indexOf(d));
+    const pct = Math.round((1 - d.newSize / d.originalSize) * 100);
+    const saved = document.createElement('span');
+    saved.className = 'saved';
+    saved.textContent = pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`;
+    const a = document.createElement('a');
+    a.className = 'dl'; a.href = d.url; a.download = d.name; a.textContent = t('download');
+    right.replaceChildren(saved, a, rmButton(it));
+  } else if (it.state === 'error') {
+    nameEl.textContent = it.file.name;
+    meta.className = 'meta err';
+    const base = I18N.vi['err_' + it.err.code] ? t('err_' + it.err.code) : t('err_generic');
+    meta.textContent = it.err.detail ? `${base}: ${it.err.detail}` : base;
+    right.replaceChildren(rmButton(it));
+  }
 }
 
 async function run() {
@@ -275,7 +425,8 @@ async function run() {
   if (!items.some(i => i.state === 'pending' || i.state === 'error')) {
     for (const it of items) {
       if (it.d) { done.splice(done.indexOf(it.d), 1); it.d = null; }
-      setPending(it);
+      it.state = 'pending';
+      renderItem(it);
     }
   }
   running = true; refresh();
@@ -290,10 +441,7 @@ async function run() {
 
 async function processOne(it, s) {
   it.state = 'processing';
-  const meta = it.row.querySelector('.meta');
-  meta.className = 'meta';
-  meta.textContent = 'Đang xử lý…';
-  setRight(it);
+  renderItem(it);
 
   const fd = new FormData();
   fd.append('quality', s.quality);
@@ -304,33 +452,27 @@ async function processOne(it, s) {
 
   try {
     const res = await fetch('/api/optimize', { method: 'POST', body: fd });
-    const d = await res.json();
-    if (!res.ok) throw new Error(d.error || 'Lỗi');
-    if (it.removed) return;
-    d.origUrl = it.thumb.src;
-    it.d = d; it.state = 'done';
-    done.push(d);
-    it.thumb.classList.add('ready');
-    it.thumb.title = 'Bấm để xem trước';
-    it.thumb.onclick = () => openLb(done.indexOf(d));
-    const pct = Math.round((1 - d.newSize / d.originalSize) * 100);
-    it.row.querySelector('.name').textContent = d.name;
-    meta.textContent =
-      `${d.originalWidth}×${d.originalHeight} → ${d.width}×${d.height} · ${fmt(d.originalSize)} → ${fmt(d.newSize)}`;
-    const saved = document.createElement('span');
-    saved.className = 'saved';
-    saved.textContent = pct >= 0 ? `-${pct}%` : `+${Math.abs(pct)}%`;
-    const a = document.createElement('a');
-    a.className = 'dl'; a.href = d.url; a.download = d.name; a.textContent = 'Tải xuống';
-    setRight(it, saved, a, rmButton(it));
+    let d = {};
+    try { d = await res.json(); } catch (e) {}
+    if (!res.ok) {
+      it.err = { code: d.code || 'generic', detail: d.code === 'process_failed' ? d.error : '' };
+      it.state = 'error';
+    } else {
+      if (it.removed) return;
+      d.origUrl = it.thumb.src;
+      it.d = d; it.state = 'done';
+      done.push(d);
+    }
   } catch (e) {
+    it.err = { code: 'generic', detail: e.message };
     it.state = 'error';
-    meta.className = 'meta err';
-    meta.textContent = e.message;
-    setRight(it, rmButton(it));
   }
+  renderItem(it);
   refresh();
 }
+
+applyStaticI18n();
+refresh();
 </script>
 </body>
 </html>
