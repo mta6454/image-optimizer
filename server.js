@@ -24,6 +24,8 @@ setInterval(() => {
 }, 60 * 1000).unref();
 
 app.use(express.static(path.join(__dirname, 'public')));
+// pdf.js (render PDF phía trình duyệt, không cần thư viện native)
+app.use('/vendor/pdfjs', express.static(path.join(__dirname, 'node_modules', 'pdfjs-dist', 'build')));
 
 app.post('/api/optimize', upload.single('image'), async (req, res) => {
   try {
