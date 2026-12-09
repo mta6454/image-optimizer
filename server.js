@@ -39,7 +39,7 @@ app.post('/api/optimize', upload.single('image'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ code: 'no_file', error: 'Missing image file' });
 
-    const quality = Math.min(100, Math.max(1, parseInt(req.body.quality, 10) || 80));
+    const quality = Math.min(100, Math.max(1, parseInt(req.body.quality, 10) || 100));
     // resizeMode: 'width' (giới hạn chiều rộng, mặc định 1920) | 'original' (giữ nguyên)
     const keepOriginal = req.body.resizeMode === 'original';
     const maxWidth = Math.min(MAX_DIM, Math.max(1, parseInt(req.body.maxWidth, 10) || DEFAULT_WIDTH));
