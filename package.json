@@ -1,7 +1,7 @@
 {
   "name": "webp-optimizer",
   "productName": "WebP Optimizer",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Tối ưu ảnh sang WebP, tối đa 1920px chiều rộng",
   "private": true,
   "type": "commonjs",
@@ -45,7 +45,20 @@
       "target": [
         "dmg"
       ],
-      "category": "public.app-category.graphics-design"
+      "category": "public.app-category.graphics-design",
+      "extendInfo": {
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Image / PDF",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "public.image",
+              "com.adobe.pdf"
+            ]
+          }
+        ]
+      }
     },
     "win": {
       "target": [

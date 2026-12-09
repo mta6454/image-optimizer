@@ -46,6 +46,7 @@
   #theme { width:36px; height:34px; padding:0; font-size:17px; line-height:1; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
   #drop { border:2px dashed var(--line); border-radius:12px; padding:40px 16px; text-align:center; cursor:pointer; color:var(--muted); transition:.15s; background:var(--card); }
+  #dropall { position:fixed; inset:0; z-index:100; display:flex; align-items:center; justify-content:center; font-size:22px; color:var(--accent); background:color-mix(in srgb, var(--bg) 80%, transparent); border:3px dashed var(--accent); pointer-events:none; }
   #drop.over { border-color:var(--accent); color:var(--accent); }
   #drop strong { color:var(--text); }
   .opts { display:flex; flex-wrap:wrap; gap:20px; align-items:center; margin:16px 0; }
@@ -271,9 +272,30 @@ function resolution() {
 
 drop.onclick = () => fileInput.click();
 fileInput.onchange = () => { handle([...fileInput.files]); fileInput.value = ''; };
-['dragenter','dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
-['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
-drop.addEventListener('drop', e => handle([...e.dataTransfer.files]));
+// Kéo thả được ở bất kỳ đâu trong cửa sổ app
+const overlay = document.createElement('div');
+overlay.id = 'dropall'; overlay.hidden = true;
+overlay.innerHTML = '<div><strong data-i18n="drop_strong"></strong></div>';
+document.body.append(overlay);
+const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+let dragDepth = 0;
+window.addEventListener('dragenter', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth++; overlay.hidden = false; drop.classList.add('over');
+});
+window.addEventListener('dragover', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); overlay.hidden = false; drop.classList.add('over');
+});
+window.addEventListener('dragleave', e => {
+  if (!hasFiles(e)) return;
+  if (--dragDepth <= 0) { dragDepth = 0; overlay.hidden = true; drop.classList.remove('over'); }
+});
+window.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; overlay.hidden = true; drop.classList.remove('over');
+  handle([...e.dataTransfer.files]);
+});
 
 $('#clear').onclick = () => {
   if (running) return;
@@ -389,6 +411,13 @@ async function addPdf(file) {
   }
   restore();
 }
+
+// Electron gọi hàm này khi người dùng kéo file lên icon app
+window.openFiles = async list => {
+  const files = await Promise.all(list.map(async ({ name, mime, b64 }) =>
+    new File([await (await fetch(`data:${mime};base64,${b64}`)).blob()], name, { type: mime })));
+  handle(files);
+};
 
 async function handle(files) {
   const pdfs = files.filter(isPdf);
