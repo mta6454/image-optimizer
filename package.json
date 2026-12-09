@@ -1,12 +1,12 @@
 {
-  "name": "webp-optimizer",
-  "productName": "WebP Optimizer",
-  "version": "1.0.4",
-  "description": "Tối ưu ảnh sang WebP, tối đa 1920px chiều rộng",
+  "name": "image-optimizer",
+  "productName": "Image Optimizer",
+  "version": "1.0.5",
+  "description": "Tối ưu ảnh sang WebP/JPG/PNG/AVIF, tối đa 1920px chiều rộng",
   "private": true,
   "type": "commonjs",
   "main": "main.js",
-  "author": "WebP Optimizer",
+  "author": "Image Optimizer",
   "scripts": {
     "start": "node server.js",
     "app": "electron .",
@@ -26,8 +26,8 @@
     "electron-builder": "^26.18.0"
   },
   "build": {
-    "appId": "com.local.webp-optimizer",
-    "productName": "WebP Optimizer",
+    "appId": "com.local.image-optimizer",
+    "productName": "Image Optimizer",
     "files": [
       "main.js",
       "server.js",

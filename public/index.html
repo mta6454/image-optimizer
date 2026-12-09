@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WebP Optimizer</title>
+<title>Image Optimizer</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <script>
   // Áp theme/ngôn ngữ trước khi render để tránh nháy màu
@@ -94,7 +94,7 @@
     <div class="brand">
       <img src="/favicon.png" alt="">
       <div>
-        <h1>WebP Optimizer</h1>
+        <h1>Image Optimizer</h1>
         <p class="sub" data-i18n="sub"></p>
       </div>
     </div>
@@ -115,6 +115,14 @@
 
   <div class="opts card">
     <label><span data-i18n="quality"></span> <input id="quality" type="range" min="1" max="100" value="80"> <b id="qv">80</b></label>
+    <label><span data-i18n="format"></span>
+      <select id="format">
+        <option value="webp" selected>WebP</option>
+        <option value="jpeg">JPG</option>
+        <option value="png">PNG</option>
+        <option value="avif">AVIF</option>
+      </select>
+    </label>
     <label><span data-i18n="resolution"></span>
       <select id="res">
         <option value="1920" selected data-i18n="res_1920"></option>
@@ -148,7 +156,7 @@
     <div id="lbInfo"></div>
     <div>
       <span class="seg">
-        <button id="lbWebp" class="on">WebP</button>
+        <button id="lbWebp" class="on"></button>
         <button id="lbOrig" data-i18n="lb_orig"></button>
       </span>
       <button id="lbClose" data-i18n="lb_close"></button>
@@ -171,11 +179,11 @@ let running = false;
 // ================= Ngôn ngữ (i18n) =================
 const I18N = {
   vi: {
-    sub: 'Chuyển ảnh sang WebP để giảm dung lượng, chiều cao tự scale theo tỉ lệ. Xử lý hoàn toàn trên máy bạn.',
+    sub: 'Tối ưu ảnh sang WebP, JPG, PNG hoặc AVIF để giảm dung lượng, chiều cao tự scale theo tỉ lệ. Xử lý hoàn toàn trên máy bạn.',
     drop_strong: 'Kéo thả ảnh vào đây', drop_rest: 'hoặc bấm để chọn',
     drop_hint: 'JPG, PNG, GIF, TIFF, AVIF, WebP, PDF… (tối đa 50MB / ảnh; PDF tách thành từng trang)',
     pdf_loading: 'Đang đọc PDF “{name}”…', pdf_page: 'Đang render {name}: trang {n}/{total}', pdf_failed: 'Không đọc được PDF “{name}”',
-    quality: 'Chất lượng', resolution: 'Độ phân giải', width: 'Rộng',
+    quality: 'Chất lượng', format: 'Định dạng', resolution: 'Độ phân giải', width: 'Rộng',
     res_1920: 'Rộng tối đa 1920px (khuyên dùng)', res_1280: 'Rộng tối đa 1280px',
     res_1600: 'Rộng tối đa 1600px', res_2560: 'Rộng tối đa 2560px', res_3840: 'Rộng tối đa 3840px (4K)',
     res_original: 'Giữ nguyên độ phân giải', res_custom: 'Tùy chỉnh…',
@@ -188,16 +196,16 @@ const I18N = {
     download: 'Tải xuống', remove: 'Bỏ ảnh này', preview: 'Bấm để xem trước',
     lb_orig: 'Ảnh gốc', lb_close: 'Đóng ✕',
     lb_info_orig: '{name} · ảnh gốc {w}×{h} · {size}',
-    lb_info_webp: '{name} · WebP {w}×{h} · {size} · ({i}/{n})',
+    lb_info_webp: '{name} · {fmt} {w}×{h} · {size} · ({i}/{n})',
     err_no_file: 'Thiếu file ảnh', err_process_failed: 'Không xử lý được ảnh', err_generic: 'Lỗi',
     theme_to_dark: 'Chuyển sang giao diện tối', theme_to_light: 'Chuyển sang giao diện sáng',
   },
   en: {
-    sub: 'Convert images to WebP to cut file size; height scales automatically to keep the aspect ratio. Everything runs locally on your machine.',
+    sub: 'Optimize images to WebP, JPG, PNG or AVIF to cut file size; height scales automatically to keep the aspect ratio. Everything runs locally on your machine.',
     drop_strong: 'Drag & drop images here', drop_rest: 'or click to choose',
     drop_hint: 'JPG, PNG, GIF, TIFF, AVIF, WebP, PDF… (max 50MB per image; PDFs are split into pages)',
     pdf_loading: 'Reading PDF “{name}”…', pdf_page: 'Rendering {name}: page {n}/{total}', pdf_failed: 'Could not read PDF “{name}”',
-    quality: 'Quality', resolution: 'Resolution', width: 'Width',
+    quality: 'Quality', format: 'Format', resolution: 'Resolution', width: 'Width',
     res_1920: 'Max width 1920px (recommended)', res_1280: 'Max width 1280px',
     res_1600: 'Max width 1600px', res_2560: 'Max width 2560px', res_3840: 'Max width 3840px (4K)',
     res_original: 'Keep original resolution', res_custom: 'Custom…',
@@ -210,7 +218,7 @@ const I18N = {
     download: 'Download', remove: 'Remove this image', preview: 'Click to preview',
     lb_orig: 'Original', lb_close: 'Close ✕',
     lb_info_orig: '{name} · original {w}×{h} · {size}',
-    lb_info_webp: '{name} · WebP {w}×{h} · {size} · ({i}/{n})',
+    lb_info_webp: '{name} · {fmt} {w}×{h} · {size} · ({i}/{n})',
     err_no_file: 'Missing image file', err_process_failed: 'Could not process the image', err_generic: 'Error',
     theme_to_dark: 'Switch to dark theme', theme_to_light: 'Switch to light theme',
   },
@@ -328,16 +336,18 @@ function refresh() {
 const lb = $('#lb'), lbImg = $('#lbImg'), lbStage = $('#lbStage');
 let cur = -1, showOrig = false;
 
+const fmtLabel = f => ({ webp: 'WebP', jpeg: 'JPG', png: 'PNG', avif: 'AVIF' }[f] || 'WebP');
 function renderLb() {
   const d = done[cur];
   if (!d) return closeLb();
   lbImg.src = showOrig ? d.origUrl : d.url;
   lbImg.classList.remove('full'); lbStage.classList.remove('scroll');
+  $('#lbWebp').textContent = fmtLabel(d.format);
   $('#lbWebp').classList.toggle('on', !showOrig);
   $('#lbOrig').classList.toggle('on', showOrig);
   $('#lbInfo').textContent = showOrig
     ? t('lb_info_orig', { name: d.name, w: d.originalWidth, h: d.originalHeight, size: fmt(d.originalSize) })
-    : t('lb_info_webp', { name: d.name, w: d.width, h: d.height, size: fmt(d.newSize), i: cur + 1, n: done.length });
+    : t('lb_info_webp', { fmt: fmtLabel(d.format), name: d.name, w: d.width, h: d.height, size: fmt(d.newSize), i: cur + 1, n: done.length });
 }
 function openLb(i) { cur = i; showOrig = false; lb.classList.add('open'); renderLb(); }
 function closeLb() { lb.classList.remove('open'); lbImg.removeAttribute('src'); }
@@ -513,7 +523,7 @@ async function run() {
   }
   running = true; refresh();
   // Chốt cài đặt tại thời điểm bấm nút; xử lý tuần tự để không quá tải CPU
-  const settings = { quality: $('#quality').value, res: resolution(), lossless: $('#lossless').checked };
+  const settings = { quality: $('#quality').value, res: resolution(), lossless: $('#lossless').checked, format: $('#format').value };
   for (const it of items.filter(i => i.state === 'pending' || i.state === 'error')) {
     if (it.removed) continue;
     await processOne(it, settings);
@@ -530,6 +540,7 @@ async function processOne(it, s) {
   fd.append('resizeMode', s.res.mode);
   fd.append('maxWidth', s.res.width);
   fd.append('lossless', s.lossless);
+  fd.append('format', s.format);
   fd.append('image', it.file);
 
   try {

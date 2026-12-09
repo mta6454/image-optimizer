@@ -58,7 +58,7 @@ if (!app.requestSingleInstanceLock()) {
     win = new BrowserWindow({
       width: 1000,
       height: 800,
-      title: 'WebP Optimizer',
+      title: 'Image Optimizer',
       ...(hasIcon ? { icon: iconPath } : {}),
       autoHideMenuBar: true,
       webPreferences: { contextIsolation: true, sandbox: true },

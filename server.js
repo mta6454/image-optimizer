@@ -7,7 +7,15 @@ const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3210;
 const DEFAULT_WIDTH = 1920;
-const WEBP_MAX_DIM = 16383; // giới hạn kích thước tối đa của định dạng WebP
+const MAX_DIM = 16383; // giới hạn an toàn cho mọi định dạng (WebP tối đa 16383px)
+
+// Định dạng đầu ra được hỗ trợ
+const FORMATS = {
+  webp: { ext: 'webp', mime: 'image/webp' },
+  jpeg: { ext: 'jpg', mime: 'image/jpeg' },
+  png: { ext: 'png', mime: 'image/png' },
+  avif: { ext: 'avif', mime: 'image/avif' },
+};
 
 const app = express();
 const upload = multer({
@@ -34,35 +42,42 @@ app.post('/api/optimize', upload.single('image'), async (req, res) => {
     const quality = Math.min(100, Math.max(1, parseInt(req.body.quality, 10) || 80));
     // resizeMode: 'width' (giới hạn chiều rộng, mặc định 1920) | 'original' (giữ nguyên)
     const keepOriginal = req.body.resizeMode === 'original';
-    const maxWidth = Math.min(WEBP_MAX_DIM, Math.max(1, parseInt(req.body.maxWidth, 10) || DEFAULT_WIDTH));
+    const maxWidth = Math.min(MAX_DIM, Math.max(1, parseInt(req.body.maxWidth, 10) || DEFAULT_WIDTH));
     const lossless = req.body.lossless === 'true';
+    const format = FORMATS[req.body.format] ? req.body.format : 'webp';
+    const fmtInfo = FORMATS[format];
 
     const input = req.file.buffer;
     const meta = await sharp(input).metadata();
 
     // rotate() = tự xoay theo EXIF; withoutEnlargement = không phóng to ảnh nhỏ;
     // chỉ truyền width => chiều cao tự scale theo tỉ lệ.
-    let img = sharp(input, { animated: true }).rotate();
+    let img = sharp(input, { animated: format === 'webp' }).rotate();
+    // JPEG không có kênh trong suốt: nền trong suốt -> trắng
+    if (format === 'jpeg') img = img.flatten({ background: '#ffffff' });
     if (keepOriginal) {
       // Giữ nguyên độ phân giải; chỉ thu nhỏ nếu vượt giới hạn kỹ thuật của WebP (16383px)
-      img = img.resize({ width: WEBP_MAX_DIM, height: WEBP_MAX_DIM, fit: 'inside', withoutEnlargement: true });
+      img = img.resize({ width: MAX_DIM, height: MAX_DIM, fit: 'inside', withoutEnlargement: true });
     } else {
       img = img.resize({ width: maxWidth, withoutEnlargement: true });
     }
-    const { data, info } = await img
-      .webp({ quality, effort: 5, lossless, smartSubsample: true })
-      .toBuffer({ resolveWithObject: true });
+    if (format === 'webp') img = img.webp({ quality, effort: 5, lossless, smartSubsample: true });
+    else if (format === 'jpeg') img = img.jpeg({ quality, mozjpeg: true });
+    else if (format === 'avif') img = img.avif({ quality, effort: 4, lossless });
+    else img = img.png(lossless ? { compressionLevel: 9 } : { compressionLevel: 9, palette: true, quality });
+    const { data, info } = await img.toBuffer({ resolveWithObject: true });
 
     const id = crypto.randomBytes(8).toString('hex');
     const baseName = path.parse(
       Buffer.from(req.file.originalname, 'latin1').toString('utf8')
     ).name;
-    const name = `${baseName}.webp`;
-    results.set(id, { name, data, createdAt: Date.now() });
+    const name = `${baseName}.${fmtInfo.ext}`;
+    results.set(id, { name, data, mime: fmtInfo.mime, createdAt: Date.now() });
 
     res.json({
       id,
       name,
+      format,
       originalSize: input.length,
       newSize: data.length,
       // EXIF orientation 5-8 = ảnh chụp dọc, hoán đổi rộng/cao cho đúng chiều hiển thị
@@ -82,7 +97,7 @@ app.get('/api/download/:id', (req, res) => {
   const r = results.get(req.params.id);
   if (!r) return res.status(404).send('Không tìm thấy (có thể đã hết hạn)');
   res.set({
-    'Content-Type': 'image/webp',
+    'Content-Type': r.mime,
     'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(r.name)}`,
   });
   res.send(r.data);
@@ -95,16 +110,16 @@ app.get('/api/zip', (req, res) => {
 
   res.set({
     'Content-Type': 'application/zip',
-    'Content-Disposition': 'attachment; filename="webp-images.zip"',
+    'Content-Disposition': 'attachment; filename="images.zip"',
   });
-  const zip = archiver('zip', { zlib: { level: 0 } }); // webp đã nén sẵn
+  const zip = archiver('zip', { zlib: { level: 0 } }); // ảnh đã nén sẵn
   zip.on('error', (e) => res.destroy(e));
   zip.pipe(res);
 
   const used = new Set();
   for (const it of items) {
     let n = it.name, i = 1;
-    while (used.has(n)) n = it.name.replace(/\.webp$/, `-${i++}.webp`);
+    while (used.has(n)) n = it.name.replace(/(\.[a-z0-9]+)$/i, `-${i++}$1`);
     used.add(n);
     zip.append(it.data, { name: n });
   }
@@ -125,5 +140,5 @@ module.exports = { start };
 
 // Chạy trực tiếp: `npm start`
 if (require.main === module) {
-  start().then(({ port }) => console.log(`WebP Optimizer chạy tại http://localhost:${port}`));
+  start().then(({ port }) => console.log(`Image Optimizer chạy tại http://localhost:${port}`));
 }

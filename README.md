@@ -1,6 +1,6 @@
-# WebP Optimizer
+# Image Optimizer
 
-Chuyển ảnh sang WebP, chiều rộng tối đa 1920px (chiều cao tự scale), chạy hoàn toàn local.
+Tối ưu ảnh sang WebP (mặc định) / JPG / PNG / AVIF, chiều rộng tối đa 1920px (chiều cao tự scale), chạy hoàn toàn local.
 
 ## Chạy khi phát triển
 ```bash
