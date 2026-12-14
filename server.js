@@ -23,6 +23,46 @@ const FORMATS = {
 };
 
 const app = express();
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost']);
+
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.set({
+    'Content-Security-Policy': "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+  });
+
+  const hostname = String(req.hostname || '').toLowerCase();
+  if (!LOOPBACK_HOSTS.has(hostname)) {
+    return res.status(403).json({ code: 'forbidden_host', error: 'Only loopback hosts are allowed' });
+  }
+
+  if (req.path.startsWith('/api/')) {
+    const origin = req.get('origin');
+    if (origin) {
+      try {
+        const parsed = new URL(origin);
+        if (parsed.protocol !== 'http:' || parsed.host.toLowerCase() !== String(req.get('host')).toLowerCase()) {
+          return res.status(403).json({ code: 'forbidden_origin', error: 'Cross-origin API requests are not allowed' });
+        }
+      } catch (error) {
+        return res.status(403).json({ code: 'forbidden_origin', error: 'Cross-origin API requests are not allowed' });
+      }
+    }
+
+    const fetchSite = req.get('sec-fetch-site');
+    if (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none') {
+      return res.status(403).json({ code: 'forbidden_origin', error: 'Cross-origin API requests are not allowed' });
+    }
+  }
+  next();
+});
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB / ảnh

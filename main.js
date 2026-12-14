@@ -16,6 +16,15 @@ const OPENABLE = /\.(jpe?g|png|webp|gif|tiff?|avif|bmp|svg|pdf)$/i;
 const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
   tif: 'image/tiff', tiff: 'image/tiff', avif: 'image/avif', bmp: 'image/bmp', svg: 'image/svg+xml', pdf: 'application/pdf' };
 
+function openExternalUrl(url) {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      Promise.resolve(shell.openExternal(parsed.href)).catch(() => {});
+    }
+  } catch (error) {}
+}
+
 function openPaths(paths) {
   pending.push(...paths.filter((p) => OPENABLE.test(p) && fs.existsSync(p)));
   clearTimeout(flushTimer);
@@ -81,17 +90,29 @@ if (!app.requestSingleInstanceLock()) {
       webPreferences: {
         preload: path.join(__dirname, 'preload.js'),
         contextIsolation: true,
+        nodeIntegration: false,
         sandbox: true,
+        webviewTag: false,
       },
     });
+    const appOrigin = `http://127.0.0.1:${started.port}`;
     win.webContents.on('did-finish-load', () => { pageReady = true; flush(); });
+    win.webContents.on('will-navigate', (event, url) => {
+      try {
+        if (new URL(url).origin === appOrigin) return;
+      } catch (error) {}
+      event.preventDefault();
+      openExternalUrl(url);
+    });
+    win.webContents.on('will-attach-webview', (event) => event.preventDefault());
+    win.webContents.session.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
     win.on('closed', () => { pageReady = false; openFileTokens.clear(); win = null; });
-    win.loadURL(`http://127.0.0.1:${started.port}/`);
+    win.loadURL(`${appOrigin}/`);
     openPaths(process.argv.slice(1)); // Windows/Linux: file truyền qua đối số khi khởi động
 
-    // Link ngoài mở bằng trình duyệt mặc định
+    // Chỉ mở link HTTP(S) bên ngoài bằng trình duyệt mặc định.
     win.webContents.setWindowOpenHandler(({ url }) => {
-      shell.openExternal(url);
+      openExternalUrl(url);
       return { action: 'deny' };
     });
   });

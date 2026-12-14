@@ -2,6 +2,7 @@
 
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
+const http = require('node:http');
 const { after, before, test } = require('node:test');
 const sharp = require('sharp');
 
@@ -39,6 +40,50 @@ async function solidJpeg(width, height, color = '#c33', orientation) {
   if (orientation) image = image.withMetadata({ orientation });
   return image.toBuffer();
 }
+
+test('sets browser security headers and accepts only loopback hosts', async () => {
+  const home = await fetch(`${baseUrl}/`);
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get('content-security-policy'), /default-src 'self'/);
+  assert.equal(home.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(home.headers.get('x-frame-options'), 'DENY');
+  assert.equal(home.headers.get('x-powered-by'), null);
+
+  const target = new URL(baseUrl);
+  const forbidden = await new Promise((resolve, reject) => {
+    const request = http.request({
+      hostname: target.hostname,
+      port: target.port,
+      path: '/',
+      headers: { Host: 'evil.example' },
+    }, (response) => {
+      const chunks = [];
+      response.on('data', chunk => chunks.push(chunk));
+      response.on('end', () => resolve({ status: response.statusCode, body: Buffer.concat(chunks) }));
+    });
+    request.on('error', reject);
+    request.end();
+  });
+  assert.equal(forbidden.status, 403);
+  assert.equal(JSON.parse(forbidden.body).code, 'forbidden_host');
+});
+
+test('rejects cross-origin API requests', async () => {
+  const forbidden = await fetch(`${baseUrl}/api/zip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+    body: JSON.stringify({ ids: ['0000000000000000'] }),
+  });
+  assert.equal(forbidden.status, 403);
+  assert.equal((await forbidden.json()).code, 'forbidden_origin');
+
+  const sameOrigin = await fetch(`${baseUrl}/api/zip`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: baseUrl },
+    body: JSON.stringify({ ids: ['bad-id'] }),
+  });
+  assert.equal(sameOrigin.status, 400);
+});
 
 test('resizes a large image and serves the WebP result', async () => {
   const input = await solidJpeg(3000, 2000);
