@@ -1,6 +1,7 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { start } = require('./server');
 
 let win;
@@ -8,6 +9,7 @@ let server;
 let pageReady = false;
 let pending = [];
 let flushTimer = null;
+const openFileTokens = new Map();
 
 // Mở file từ icon app (kéo thả lên Dock/taskbar, "Open With", dòng lệnh)
 const OPENABLE = /\.(jpe?g|png|webp|gif|tiff?|avif|bmp|svg|pdf)$/i;
@@ -22,13 +24,28 @@ function openPaths(paths) {
 
 function flush() {
   if (!win || !pageReady || !pending.length) return;
-  const list = pending.splice(0).map((p) => ({
-    name: path.basename(p),
-    mime: MIME[path.extname(p).slice(1).toLowerCase()] || 'application/octet-stream',
-    b64: fs.readFileSync(p).toString('base64'),
-  }));
-  win.webContents.executeJavaScript(`window.openFiles && window.openFiles(${JSON.stringify(list)})`).catch(() => {});
+  const files = pending.splice(0).map((filePath) => {
+    const token = crypto.randomUUID();
+    openFileTokens.set(token, filePath);
+    return {
+      token,
+      name: path.basename(filePath),
+      mime: MIME[path.extname(filePath).slice(1).toLowerCase()] || 'application/octet-stream',
+    };
+  });
+  win.webContents.send('open-files', files);
 }
+
+// Renderer chỉ đọc được các file đã được main process duyệt và cấp token một lần.
+ipcMain.handle('read-open-file', async (event, token) => {
+  if (!win || event.sender !== win.webContents || typeof token !== 'string') {
+    throw new Error('Invalid file request');
+  }
+  const filePath = openFileTokens.get(token);
+  if (!filePath) throw new Error('File token is invalid or already used');
+  openFileTokens.delete(token);
+  return fs.promises.readFile(filePath);
+});
 
 // macOS: kéo file vào icon Dock / double-click bằng "Open With" (có thể đến trước khi app sẵn sàng)
 app.on('open-file', (e, p) => { e.preventDefault(); openPaths([p]); });
@@ -61,9 +78,14 @@ if (!app.requestSingleInstanceLock()) {
       title: 'Image Optimizer',
       ...(hasIcon ? { icon: iconPath } : {}),
       autoHideMenuBar: true,
-      webPreferences: { contextIsolation: true, sandbox: true },
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        sandbox: true,
+      },
     });
     win.webContents.on('did-finish-load', () => { pageReady = true; flush(); });
+    win.on('closed', () => { pageReady = false; openFileTokens.clear(); win = null; });
     win.loadURL(`http://127.0.0.1:${started.port}/`);
     openPaths(process.argv.slice(1)); // Windows/Linux: file truyền qua đối số khi khởi động
 

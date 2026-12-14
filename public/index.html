@@ -187,6 +187,7 @@ const I18N = {
     drop_strong: 'Kéo thả ảnh vào đây', drop_rest: 'hoặc bấm để chọn',
     drop_hint: 'JPG, PNG, GIF, TIFF, AVIF, WebP, PDF… (tối đa 50MB / ảnh; PDF tách thành từng trang)',
     pdf_loading: 'Đang đọc PDF “{name}”…', pdf_page: 'Đang render {name}: trang {n}/{total}', pdf_failed: 'Không đọc được PDF “{name}”',
+    open_failed: 'Không thể đọc một hoặc nhiều file đã mở bằng ứng dụng.',
     quality: 'Chất lượng', format: 'Định dạng', resolution: 'Độ phân giải', width: 'Rộng',
     res_1920: 'Rộng tối đa 1920px (khuyên dùng)', res_1280: 'Rộng tối đa 1280px',
     res_1600: 'Rộng tối đa 1600px', res_2560: 'Rộng tối đa 2560px', res_3840: 'Rộng tối đa 3840px (4K)',
@@ -212,6 +213,7 @@ const I18N = {
     drop_strong: 'Drag & drop images here', drop_rest: 'or click to choose',
     drop_hint: 'JPG, PNG, GIF, TIFF, AVIF, WebP, PDF… (max 50MB per image; PDFs are split into pages)',
     pdf_loading: 'Reading PDF “{name}”…', pdf_page: 'Rendering {name}: page {n}/{total}', pdf_failed: 'Could not read PDF “{name}”',
+    open_failed: 'Could not read one or more files opened with the app.',
     quality: 'Quality', format: 'Format', resolution: 'Resolution', width: 'Width',
     res_1920: 'Max width 1920px (recommended)', res_1280: 'Max width 1280px',
     res_1600: 'Max width 1600px', res_2560: 'Max width 2560px', res_3840: 'Max width 3840px (4K)',
@@ -459,12 +461,25 @@ async function addPdf(file) {
   restore();
 }
 
-// Electron gọi hàm này khi người dùng kéo file lên icon app
-window.openFiles = async list => {
-  const files = await Promise.all(list.map(async ({ name, mime, b64 }) =>
-    new File([await (await fetch(`data:${mime};base64,${b64}`)).blob()], name, { type: mime })));
-  handle(files);
-};
+// Electron gửi descriptor đã duyệt; renderer đọc từng file qua token dùng một lần.
+let desktopFileQueue = Promise.resolve();
+if (window.desktopFiles) {
+  window.desktopFiles.onOpenFiles(descriptors => {
+    desktopFileQueue = desktopFileQueue.then(async () => {
+      let failed = false;
+      for (const { token, name, mime } of descriptors) {
+        try {
+          const data = await window.desktopFiles.readFile(token);
+          await handle([new File([data], name, { type: mime })]);
+        } catch (e) {
+          failed = true;
+          console.error(e);
+        }
+      }
+      if (failed) alert(t('open_failed'));
+    }).catch(e => console.error(e));
+  });
+}
 
 async function handle(files) {
   const pdfs = files.filter(isPdf);
