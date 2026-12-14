@@ -1,7 +1,7 @@
 {
   "name": "image-optimizer",
   "productName": "Image Optimizer",
-  "version": "1.0.7",
+  "version": "1.1.0",
   "description": "Tối ưu ảnh sang WebP/JPG/PNG/AVIF, tối đa 1920px chiều rộng",
   "private": true,
   "type": "commonjs",
