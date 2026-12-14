@@ -1,7 +1,7 @@
 const express = require('express');
 const multer = require('multer');
 const sharp = require('sharp');
-const archiver = require('archiver');
+const { ZipArchive } = require('archiver');
 const path = require('path');
 const crypto = require('crypto');
 
@@ -112,7 +112,7 @@ app.get('/api/zip', (req, res) => {
     'Content-Type': 'application/zip',
     'Content-Disposition': 'attachment; filename="images.zip"',
   });
-  const zip = archiver('zip', { zlib: { level: 0 } }); // ảnh đã nén sẵn
+  const zip = new ZipArchive({ zlib: { level: 0 } }); // ảnh đã nén sẵn
   zip.on('error', (e) => res.destroy(e));
   zip.pipe(res);
 

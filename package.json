@@ -15,14 +15,14 @@
     "dist:win": "electron-builder --win --x64 --publish never"
   },
   "dependencies": {
-    "archiver": "^7.0.1",
+    "archiver": "^8.0.0",
     "express": "^4.21.2",
-    "multer": "^1.4.5-lts.1",
+    "multer": "^2.5.0",
     "pdfjs-dist": "^6.5.438",
-    "sharp": "^0.33.5"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "electron": "^45.3.2",
+    "electron": "^45.7.0",
     "electron-builder": "^26.18.0"
   },
   "build": {
