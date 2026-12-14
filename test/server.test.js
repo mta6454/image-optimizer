@@ -117,6 +117,16 @@ test('creates ZIP files through POST and rejects missing results', async () => {
   assert.deepEqual(expired.missingIds, [missingId]);
 });
 
+test('handles two optimization requests concurrently', async () => {
+  const input = await solidJpeg(128, 96, '#936');
+  const [first, second] = await Promise.all([
+    optimize(input, 'parallel-1.jpg'),
+    optimize(input, 'parallel-2.jpg'),
+  ]);
+  assert.equal(first.response.status, 200, JSON.stringify(first.json));
+  assert.equal(second.response.status, 200, JSON.stringify(second.json));
+});
+
 test('evicts the oldest cached result before exceeding the byte limit', async () => {
   const pixels = crypto.randomBytes(64 * 64 * 3);
   const input = await sharp(pixels, { raw: { width: 64, height: 64, channels: 3 } }).jpeg({ quality: 100 }).toBuffer();

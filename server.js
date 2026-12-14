@@ -100,6 +100,8 @@ app.post('/api/optimize', upload.single('image'), async (req, res) => {
     else if (format === 'avif') img = img.avif({ quality, effort: 4, lossless });
     else img = img.png(lossless ? { compressionLevel: 9 } : { compressionLevel: 9, palette: true, quality });
     const { data, info } = await img.toBuffer({ resolveWithObject: true });
+    // Nếu renderer đã huỷ request, không giữ lại kết quả mồ côi trong cache.
+    if (req.aborted || res.destroyed) return;
 
     const id = crypto.randomBytes(8).toString('hex');
     const baseName = path.parse(

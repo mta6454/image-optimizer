@@ -61,6 +61,8 @@
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   button:disabled { opacity:.5; cursor:default; }
   .bar { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin:20px 0 8px; }
+  .progress-wrap { display:flex; align-items:center; gap:10px; margin:8px 0 16px; color:var(--muted); font-size:13px; }
+  .progress-wrap progress { flex:1; height:8px; accent-color:var(--accent); }
   .summary { color:var(--muted); }
   .summary b { color:var(--good); }
   .item { display:flex; gap:12px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
@@ -147,8 +149,13 @@
     <div>
       <button id="clear" disabled data-i18n="clear"></button>
       <button id="zip" disabled data-i18n="zip"></button>
+      <button id="cancel" hidden></button>
       <button id="run" class="primary" disabled></button>
     </div>
+  </div>
+  <div id="progressWrap" class="progress-wrap" hidden>
+    <progress id="progress" value="0" max="1"></progress>
+    <span id="progressText"></span>
   </div>
 
   <div class="card" id="list" hidden></div>
@@ -179,6 +186,11 @@ const done = [];                 // kết quả đã xử lý xong
 const items = [];                // hàng đợi: { file, row, thumb, state: pending|processing|done|error, d, err }
 let running = false;
 let zipDownloading = false;
+let cancelRequested = false;
+let progressDone = 0;
+let progressTotal = 0;
+const activeControllers = new Set();
+const PROCESS_CONCURRENCY = 2;
 
 // ================= Ngôn ngữ (i18n) =================
 const I18N = {
@@ -193,7 +205,8 @@ const I18N = {
     res_1600: 'Rộng tối đa 1600px', res_2560: 'Rộng tối đa 2560px', res_3840: 'Rộng tối đa 3840px (4K)',
     res_original: 'Giữ nguyên độ phân giải', res_custom: 'Tùy chỉnh…',
     no_upscale: 'Ảnh nhỏ hơn giới hạn sẽ không bị phóng to.',
-    clear: 'Xoá hết', zip: 'Tải tất cả (.zip)',
+    clear: 'Xoá hết', zip: 'Tải tất cả (.zip)', cancel: 'Huỷ', cancelling: 'Đang huỷ…',
+    progress: 'Đã xử lý {done}/{total}',
     run: 'Tối ưu', run_n: (n) => `Tối ưu ${n} ảnh`, run_again: 'Tối ưu lại tất cả', running: 'Đang xử lý…',
     pending_meta: 'Chờ xử lý · {size}',
     summary_done: '{n} ảnh đã xong · {a} → {b} · giảm {p}',
@@ -219,7 +232,8 @@ const I18N = {
     res_1600: 'Max width 1600px', res_2560: 'Max width 2560px', res_3840: 'Max width 3840px (4K)',
     res_original: 'Keep original resolution', res_custom: 'Custom…',
     no_upscale: 'Images smaller than the limit are never upscaled.',
-    clear: 'Clear all', zip: 'Download all (.zip)',
+    clear: 'Clear all', zip: 'Download all (.zip)', cancel: 'Cancel', cancelling: 'Cancelling…',
+    progress: 'Processed {done}/{total}',
     run: 'Optimize', run_n: (n) => `Optimize ${n} ${n === 1 ? 'image' : 'images'}`, run_again: 'Re-optimize all', running: 'Processing…',
     pending_meta: 'Pending · {size}',
     summary_done: '{n} done · {a} → {b} · saved {p}',
@@ -278,10 +292,6 @@ $('#theme').onclick = () => {
 // ================= Tiện ích & cài đặt =================
 const fmt = (b) => b < 1024 ? b + ' B' : b < 1048576 ? (b/1024).toFixed(1) + ' KB' : (b/1048576).toFixed(2) + ' MB';
 
-$('#quality').oninput = (e) => $('#qv').textContent = e.target.value;
-$('#res').onchange = (e) => { $('#customWrap').hidden = e.target.value !== 'custom'; };
-$('#maxw').onchange = (e) => { e.target.value = Math.min(16383, Math.max(1, +e.target.value || 1920)); };
-
 // Trả về { mode, width } theo lựa chọn hiện tại
 function resolution() {
   const v = $('#res').value;
@@ -289,6 +299,38 @@ function resolution() {
   if (v === 'custom') return { mode: 'width', width: $('#maxw').value };
   return { mode: 'width', width: v };
 }
+
+function saveSettings() {
+  store('settings', JSON.stringify({
+    quality: $('#quality').value,
+    format: $('#format').value,
+    resolution: $('#res').value,
+    maxWidth: $('#maxw').value,
+    lossless: $('#lossless').checked,
+  }));
+}
+
+function restoreSettings() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('settings') || '{}'); } catch (e) {}
+  if (/^\d+$/.test(saved.quality) && +saved.quality >= 1 && +saved.quality <= 100) $('#quality').value = saved.quality;
+  if (['webp', 'jpeg', 'png', 'avif'].includes(saved.format)) $('#format').value = saved.format;
+  if ([...$('#res').options].some(o => o.value === saved.resolution)) $('#res').value = saved.resolution;
+  if (/^\d+$/.test(saved.maxWidth)) $('#maxw').value = Math.min(16383, Math.max(1, +saved.maxWidth));
+  $('#lossless').checked = saved.lossless === true;
+  $('#qv').textContent = $('#quality').value;
+  $('#customWrap').hidden = $('#res').value !== 'custom';
+}
+
+restoreSettings();
+$('#quality').oninput = (e) => { $('#qv').textContent = e.target.value; saveSettings(); };
+$('#format').onchange = saveSettings;
+$('#res').onchange = (e) => { $('#customWrap').hidden = e.target.value !== 'custom'; saveSettings(); };
+$('#maxw').onchange = (e) => {
+  e.target.value = Math.min(16383, Math.max(1, +e.target.value || 1920));
+  saveSettings();
+};
+$('#lossless').onchange = saveSettings;
 
 drop.onclick = () => fileInput.click();
 fileInput.onchange = () => { handle([...fileInput.files]); fileInput.value = ''; };
@@ -323,6 +365,12 @@ $('#clear').onclick = () => {
   list.innerHTML = ''; list.hidden = true; refresh();
 };
 $('#zip').onclick = downloadZip;
+$('#cancel').onclick = () => {
+  if (!running || cancelRequested) return;
+  cancelRequested = true;
+  activeControllers.forEach(controller => controller.abort());
+  refresh();
+};
 $('#run').onclick = run;
 
 async function downloadZip() {
@@ -369,6 +417,15 @@ function refresh() {
   runBtn.disabled = running || !items.length;
   $('#zip').disabled = zipDownloading || !done.length;
   $('#clear').disabled = running || !items.length;
+
+  const cancelBtn = $('#cancel');
+  cancelBtn.hidden = !running;
+  cancelBtn.disabled = cancelRequested;
+  cancelBtn.textContent = cancelRequested ? t('cancelling') : t('cancel');
+  $('#progressWrap').hidden = !running;
+  $('#progress').max = Math.max(1, progressTotal);
+  $('#progress').value = progressDone;
+  $('#progressText').textContent = t('progress', { done: progressDone, total: progressTotal });
 }
 
 // ================= Preview (lightbox) =================
@@ -573,14 +630,37 @@ async function run() {
       renderItem(it);
     }
   }
-  running = true; refresh();
-  // Chốt cài đặt tại thời điểm bấm nút; xử lý tuần tự để không quá tải CPU
+
+  const queue = items.filter(i => i.state === 'pending' || i.state === 'error');
   const settings = { quality: $('#quality').value, res: resolution(), lossless: $('#lossless').checked, format: $('#format').value };
-  for (const it of items.filter(i => i.state === 'pending' || i.state === 'error')) {
-    if (it.removed) continue;
-    await processOne(it, settings);
+  let nextIndex = 0;
+  running = true;
+  cancelRequested = false;
+  progressDone = 0;
+  progressTotal = queue.length;
+  refresh();
+
+  // Hai worker giúp nhanh hơn nhưng vẫn hạn chế tải CPU/RAM.
+  async function worker() {
+    while (!cancelRequested) {
+      const index = nextIndex++;
+      if (index >= queue.length) return;
+      const it = queue[index];
+      if (it.removed) {
+        progressTotal--;
+        refresh();
+        continue;
+      }
+      if (await processOne(it, settings)) progressDone++;
+      refresh();
+    }
   }
-  running = false; refresh();
+
+  await Promise.all(Array.from({ length: Math.min(PROCESS_CONCURRENCY, queue.length) }, worker));
+  running = false;
+  cancelRequested = false;
+  activeControllers.clear();
+  refresh();
 }
 
 async function processOne(it, s) {
@@ -595,25 +675,36 @@ async function processOne(it, s) {
   fd.append('format', s.format);
   fd.append('image', it.file);
 
+  const controller = new AbortController();
+  activeControllers.add(controller);
+  let completed = true;
   try {
-    const res = await fetch('/api/optimize', { method: 'POST', body: fd });
+    const res = await fetch('/api/optimize', { method: 'POST', body: fd, signal: controller.signal });
     let d = {};
     try { d = await res.json(); } catch (e) {}
     if (!res.ok) {
       it.err = { code: d.code || 'generic', detail: d.code === 'process_failed' ? d.error : '' };
       it.state = 'error';
     } else {
-      if (it.removed) return;
       d.origUrl = it.thumb.src;
       it.d = d; it.state = 'done';
       done.push(d);
     }
   } catch (e) {
-    it.err = { code: 'generic', detail: e.message };
-    it.state = 'error';
+    if (e.name === 'AbortError') {
+      it.err = null;
+      it.state = 'pending';
+      completed = false;
+    } else {
+      it.err = { code: 'generic', detail: e.message };
+      it.state = 'error';
+    }
+  } finally {
+    activeControllers.delete(controller);
   }
   renderItem(it);
   refresh();
+  return completed;
 }
 
 applyStaticI18n();
