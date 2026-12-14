@@ -9,6 +9,12 @@ npm start        # web tại http://localhost:3210
 npm run app      # mở dạng app desktop (Electron)
 ```
 
+## Kiểm tra
+```bash
+npm test          # regression test cho optimize/download/ZIP/cache
+npm run audit:ci  # fail nếu dependency production có lỗi high/critical
+```
+
 ## Đóng gói
 | Lệnh | Kết quả (thư mục `dist/`) |
 |---|---|

@@ -10,6 +10,8 @@
   "scripts": {
     "start": "node server.js",
     "app": "electron .",
+    "test": "node --test",
+    "audit:ci": "npm audit --omit=dev --audit-level=high",
     "dist:mac": "electron-builder --mac --arm64 --publish never",
     "dist:mac-x64": "electron-builder --mac --x64 --publish never",
     "dist:win": "electron-builder --win --x64 --publish never"
