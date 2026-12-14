@@ -8,6 +8,11 @@ const crypto = require('crypto');
 const PORT = process.env.PORT || 3210;
 const DEFAULT_WIDTH = 1920;
 const MAX_DIM = 16383; // giới hạn an toàn cho mọi định dạng (WebP tối đa 16383px)
+const DEFAULT_RESULTS_MAX_BYTES = 500 * 1024 * 1024;
+const configuredResultsMaxBytes = Number.parseInt(process.env.RESULTS_MAX_BYTES, 10);
+const RESULTS_MAX_BYTES = Number.isSafeInteger(configuredResultsMaxBytes) && configuredResultsMaxBytes > 0
+  ? configuredResultsMaxBytes
+  : DEFAULT_RESULTS_MAX_BYTES;
 
 // Định dạng đầu ra được hỗ trợ
 const FORMATS = {
@@ -23,13 +28,42 @@ const upload = multer({
   limits: { fileSize: 50 * 1024 * 1024 }, // 50MB / ảnh
 });
 
-// Kết quả giữ trong RAM để tải lại / nén ZIP (tự xoá sau 30 phút)
+// Kết quả giữ trong RAM để tải lại / nén ZIP. Giới hạn tổng dung lượng và tự xoá sau 30 phút.
 const results = new Map();
 const TTL = 30 * 60 * 1000;
-setInterval(() => {
-  const now = Date.now();
-  for (const [id, r] of results) if (now - r.createdAt > TTL) results.delete(id);
-}, 60 * 1000).unref();
+let resultsBytes = 0;
+
+function deleteResult(id) {
+  const result = results.get(id);
+  if (!result) return false;
+  resultsBytes -= result.data.length;
+  results.delete(id);
+  return true;
+}
+
+function pruneExpiredResults(now = Date.now()) {
+  for (const [id, result] of results) {
+    if (now - result.createdAt > TTL) deleteResult(id);
+  }
+}
+
+function cacheResult(id, result) {
+  pruneExpiredResults();
+  if (result.data.length > RESULTS_MAX_BYTES) return false;
+  deleteResult(id); // phòng trường hợp rất hiếm ID ngẫu nhiên bị trùng
+
+  // Map giữ thứ tự thêm; xoá kết quả cũ nhất trước khi vượt giới hạn RAM.
+  for (const oldestId of results.keys()) {
+    if (resultsBytes + result.data.length <= RESULTS_MAX_BYTES) break;
+    deleteResult(oldestId);
+  }
+
+  results.set(id, result);
+  resultsBytes += result.data.length;
+  return true;
+}
+
+setInterval(pruneExpiredResults, 60 * 1000).unref();
 
 app.use(express.static(path.join(__dirname, 'public')));
 // pdf.js (render PDF phía trình duyệt, không cần thư viện native)
@@ -72,7 +106,13 @@ app.post('/api/optimize', upload.single('image'), async (req, res) => {
       Buffer.from(req.file.originalname, 'latin1').toString('utf8')
     ).name;
     const name = `${baseName}.${fmtInfo.ext}`;
-    results.set(id, { name, data, mime: fmtInfo.mime, createdAt: Date.now() });
+    const cached = cacheResult(id, { name, data, mime: fmtInfo.mime, createdAt: Date.now() });
+    if (!cached) {
+      return res.status(413).json({
+        code: 'result_too_large',
+        error: 'Optimized image exceeds the result cache limit',
+      });
+    }
 
     res.json({
       id,
@@ -94,6 +134,7 @@ app.post('/api/optimize', upload.single('image'), async (req, res) => {
 });
 
 app.get('/api/download/:id', (req, res) => {
+  pruneExpiredResults();
   const r = results.get(req.params.id);
   if (!r) return res.status(404).send('Không tìm thấy (có thể đã hết hạn)');
   res.set({
@@ -103,10 +144,22 @@ app.get('/api/download/:id', (req, res) => {
   res.send(r.data);
 });
 
-app.get('/api/zip', (req, res) => {
-  const ids = String(req.query.ids || '').split(',').filter(Boolean);
-  const items = ids.map((id) => results.get(id)).filter(Boolean);
-  if (!items.length) return res.status(404).send('Không có file');
+app.post('/api/zip', express.json({ limit: '1mb' }), (req, res) => {
+  const ids = req.body && req.body.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.some((id) => typeof id !== 'string' || !/^[a-f0-9]{16}$/.test(id))) {
+    return res.status(400).json({ code: 'invalid_ids', error: 'ids must be a non-empty array of result IDs' });
+  }
+
+  pruneExpiredResults();
+  const missingIds = [...new Set(ids.filter((id) => !results.has(id)))];
+  if (missingIds.length) {
+    return res.status(410).json({
+      code: 'results_expired',
+      error: 'One or more results are no longer available',
+      missingIds,
+    });
+  }
+  const items = ids.map((id) => results.get(id));
 
   res.set({
     'Content-Type': 'application/zip',

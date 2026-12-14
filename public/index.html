@@ -178,6 +178,7 @@ const drop = $('#drop'), fileInput = $('#file'), list = $('#list');
 const done = [];                 // kết quả đã xử lý xong
 const items = [];                // hàng đợi: { file, row, thumb, state: pending|processing|done|error, d, err }
 let running = false;
+let zipDownloading = false;
 
 // ================= Ngôn ngữ (i18n) =================
 const I18N = {
@@ -197,10 +198,13 @@ const I18N = {
     summary_done: '{n} ảnh đã xong · {a} → {b} · giảm {p}',
     summary_pending: '{n} ảnh chờ xử lý',
     download: 'Tải xuống', remove: 'Bỏ ảnh này', preview: 'Bấm để xem trước',
+    zip_expired: 'Một số kết quả đã hết hạn hoặc bị xoá để giải phóng bộ nhớ. Hãy tối ưu lại rồi tải ZIP.',
+    zip_failed: 'Không thể tạo file ZIP. Vui lòng thử lại.',
     lb_orig: 'Ảnh gốc', lb_close: 'Đóng ✕',
     lb_info_orig: '{name} · ảnh gốc {w}×{h} · {size}',
     lb_info_webp: '{name} · {fmt} {w}×{h} · {size} · ({i}/{n})',
-    err_no_file: 'Thiếu file ảnh', err_process_failed: 'Không xử lý được ảnh', err_generic: 'Lỗi',
+    err_no_file: 'Thiếu file ảnh', err_process_failed: 'Không xử lý được ảnh',
+    err_result_too_large: 'Ảnh sau tối ưu vượt giới hạn bộ nhớ tạm', err_generic: 'Lỗi',
     theme_to_dark: 'Chuyển sang giao diện tối', theme_to_light: 'Chuyển sang giao diện sáng',
   },
   en: {
@@ -219,10 +223,13 @@ const I18N = {
     summary_done: '{n} done · {a} → {b} · saved {p}',
     summary_pending: '{n} pending',
     download: 'Download', remove: 'Remove this image', preview: 'Click to preview',
+    zip_expired: 'Some results expired or were removed to free memory. Re-optimize them before downloading the ZIP.',
+    zip_failed: 'Could not create the ZIP file. Please try again.',
     lb_orig: 'Original', lb_close: 'Close ✕',
     lb_info_orig: '{name} · original {w}×{h} · {size}',
     lb_info_webp: '{name} · {fmt} {w}×{h} · {size} · ({i}/{n})',
-    err_no_file: 'Missing image file', err_process_failed: 'Could not process the image', err_generic: 'Error',
+    err_no_file: 'Missing image file', err_process_failed: 'Could not process the image',
+    err_result_too_large: 'The optimized image exceeds the temporary memory limit', err_generic: 'Error',
     theme_to_dark: 'Switch to dark theme', theme_to_light: 'Switch to light theme',
   },
 };
@@ -313,8 +320,35 @@ $('#clear').onclick = () => {
   items.length = 0; done.length = 0; closeLb();
   list.innerHTML = ''; list.hidden = true; refresh();
 };
-$('#zip').onclick = () => { location.href = '/api/zip?ids=' + done.map(d => d.id).join(','); };
+$('#zip').onclick = downloadZip;
 $('#run').onclick = run;
+
+async function downloadZip() {
+  if (!done.length || zipDownloading) return;
+  zipDownloading = true; refresh();
+  try {
+    const res = await fetch('/api/zip', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: done.map(d => d.id) }),
+    });
+    if (!res.ok) {
+      let error = {};
+      try { error = await res.json(); } catch (e) {}
+      throw new Error(error.code === 'results_expired' ? t('zip_expired') : t('zip_failed'));
+    }
+
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement('a');
+    a.href = url; a.download = 'images.zip';
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  } catch (e) {
+    alert(e.message || t('zip_failed'));
+  } finally {
+    zipDownloading = false; refresh();
+  }
+}
 
 function refresh() {
   const pending = items.filter(i => i.state === 'pending' || i.state === 'error').length;
@@ -331,7 +365,7 @@ function refresh() {
     : pending ? t('run_n', pending)
     : done.length ? t('run_again') : t('run');
   runBtn.disabled = running || !items.length;
-  $('#zip').disabled = !done.length;
+  $('#zip').disabled = zipDownloading || !done.length;
   $('#clear').disabled = running || !items.length;
 }
 
